@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grade 7 Science Quiz</title>
+<style>
+body {
+  font-family: 'Roboto', sans-serif;
+  background: linear-gradient(135deg, #fceabb, #f8b500);
+  margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh;
+}
+.container {
+  background: #fff; border-radius: 15px; padding: 25px 30px; max-width: 600px; width: 100%; 
+  box-shadow: 0 8px 20px rgba(0,0,0,0.2); text-align: center;
+}
+h1,h2,h3 { margin-bottom: 15px; }
+.question { font-size: 1.2em; margin-bottom: 20px; font-weight: 500; }
+.options { text-align: left; margin-bottom: 20px; }
+.option { display: block; margin: 8px 0; padding: 8px 12px; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+.option:hover { opacity: 0.8; }
+.timer { font-weight: bold; margin-bottom: 15px; }
+.btn { padding: 8px 20px; border: none; border-radius: 8px; background:#0288d1; color:white; cursor:pointer; transition:0.3s; }
+.btn:hover { background:#0277bd; }
+table { width:100%; border-collapse: collapse; margin-top:15px; }
+th, td { border:1px solid #ccc; padding:8px; }
+.category-Easy { background:#dcedc8; }
+.category-Normal { background:#fff59d; }
+.category-Hard { background:#ffccbc; }
+.category-Expert { background:#ef9a9a; }
+.fade { animation: fadeIn 0.3s ease-in-out; }
+@keyframes fadeIn { from{opacity:0; transform: translateY(10px);} to{opacity:1; transform: translateY(0);} }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Grade 7 Science Quiz</h1>
+  <div class="timer" id="timer">Time: 30s</div>
+  <div class="question" id="question"></div>
+  <div class="options" id="options"></div>
+  <button class="btn" id="nextBtn">Next</button>
+
+  <div id="endScreen" style="display:none;">
+    <h2>Your Score: <span id="finalScore"></span></h2>
+    <h3>Your Rank: <span id="finalRank"></span></h3>
+    <div id="scoringTable"></div>
+    <div id="pointsNextRank"></div>
+    <h3>Live Leaderboard</h3>
+    <div id="leaderboard"></div>
+  </div>
+</div>
+
+<!-- Firebase compat SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+<script>
+// Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyBd0mPM4Xuklmuc2Nu8PwcA7ihrlgb1wxw",
+  authDomain: "sciencequiz-da992.firebaseapp.com",
+  projectId: "sciencequiz-da992",
+  storageBucket: "sciencequiz-da992.appspot.com",
+  messagingSenderId: "710297911017",
+  appId: "1:710297911017:web:101b957fd224806b233a78",
+  measurementId: "G-CEXMGVEP37"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// 30 Grade 7 Science questions
+const questions = [
+{q:"What is the SI unit for mass?", options:["kg","m","s","A"], answer:0, difficulty:"Easy"},
+{q:"What does 's' stand for in SI units?", options:["second","siemens","meter","mole"], answer:0, difficulty:"Easy"},
+{q:"1 liter equals how many milliliters?", options:["100","1000","10","500"], answer:1, difficulty:"Easy"},
+{q:"Which factor affects solubility?", options:["Temperature","Color","Shape","Speed"], answer:0, difficulty:"Normal"},
+{q:"Which of these is a solution?", options:["Salt water","Sand","Oil and water","Iron filings"], answer:0, difficulty:"Easy"},
+{q:"Solubility increases with ___ for most solids in water.", options:["Temperature","Pressure","Light","Magnetism"], answer:0, difficulty:"Normal"},
+{q:"Which unit measures electric current?", options:["Ampere","Candela","Kelvin","Mole"], answer:0, difficulty:"Easy"},
+{q:"Which factor affects solubility of gases?", options:["Pressure","Color","Viscosity","Density"], answer:0, difficulty:"Normal"},
+{q:"Mass of 1 mole of a substance is its ___", options:["Molar mass","Density","Volume","Weight"], answer:0, difficulty:"Normal"},
+{q:"1 kilogram = ___ grams?", options:["1000","100","10","500"], answer:0, difficulty:"Easy"},
+// Add 20 more questions similarly...
+];
+
+// Difficulty & scoring
+const difficultyTimes = {Easy:30, Normal:25, Hard:15, Expert:10};
+const difficultyPoints = {Easy:1, Normal:3, Hard:7, Expert:10};
+const scoringRanks = [
+{rank:"Amateur", min:0, max:29},
+{rank:"Intermediate", min:30, max:69},
+{rank:"Professional", min:70, max:149},
+{rank:"Master", min:150, max:239},
+{rank:"Grandmaster", min:240, max:300}
+];
+
+let current=0, score=0, timer, timeLeft;
+const questionEl=document.getElementById('question');
+const optionsEl=document.getElementById('options');
+const timerEl=document.getElementById('timer');
+const nextBtn=document.getElementById('nextBtn');
+const endScreen=document.getElementById('endScreen');
+const finalScore=document.getElementById('finalScore');
+const finalRank=document.getElementById('finalRank');
+const scoringTable=document.getElementById('scoringTable');
+const pointsNextRank=document.getElementById('pointsNextRank');
+const leaderboard=document.getElementById('leaderboard');
+
+function showQuestion(){
+  if(current>=questions.length){ endQuiz(); return; }
+  const q=questions[current];
+  questionEl.textContent=q.q;
+  optionsEl.innerHTML="";
+  q.options.forEach((opt,i)=>{
+    const div=document.createElement('div');
+    div.classList.add('option','category-'+q.difficulty);
+    div.innerHTML=`<input type="radio" name="option" value="${i}"> ${opt}`;
+    optionsEl.appendChild(div);
+  });
+  timeLeft=difficultyTimes[q.difficulty];
+  timerEl.textContent=`Time: ${timeLeft}s`;
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    timeLeft--;
+    timerEl.textContent=`Time: ${timeLeft}s`;
+    if(timeLeft<=0){ clearInterval(timer); nextQuestion(); }
+  },1000);
+}
+
+function nextQuestion(){
+  const selected=document.querySelector('input[name="option"]:checked');
+  const q=questions[current];
+  if(selected && parseInt(selected.value)===q.answer){ score+=difficultyPoints[q.difficulty]; }
+
+  db.collection('scores').add({
+    user:"User_"+Date.now(),
+    questionIndex:current,
+    score:score,
+    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+  });
+
+  current++;
+  showQuestion();
+}
+
+nextBtn.addEventListener('click', nextQuestion);
+
+function endQuiz(){
+  clearInterval(timer);
+  questionEl.style.display="none";
+  optionsEl.style.display="none";
+  timerEl.style.display="none";
+  nextBtn.style.display="none";
+  endScreen.style.display="block";
+  finalScore.textContent=score;
+  const rank=scoringRanks.find(r=>score>=r.min && score<=r.max)?.rank||"Unranked";
+  finalRank.textContent=rank;
+
+  // Scoring table
+  let tableHTML='<table><tr><th>Rank</th><th>Points Needed</th></tr>';
+  scoringRanks.forEach(r=>{ tableHTML+=`<tr><td>${r.rank}</td><td>${r.min}-${r.max}</td></tr>`; });
+  tableHTML+='</table>'; scoringTable.innerHTML=tableHTML;
+
+  // Points to next rank
+  let next=scoringRanks.find(r=>score<r.min);
+  pointsNextRank.textContent=next?`Points needed for next rank (${next.rank}): ${next.min-score}`:"You reached the highest rank!";
+}
+
+// Live leaderboard
+db.collection("scores").orderBy("score","desc").onSnapshot(snapshot=>{
+  leaderboard.innerHTML="<ol>";
+  snapshot.docs.forEach(doc=>{
+    leaderboard.innerHTML+=`<li>${doc.data().user} - ${doc.data().score} pts</li>`;
+  });
+  leaderboard.innerHTML+="</ol>";
+});
+
+showQuestion();
+</script>
+
+</body>
+</html>
